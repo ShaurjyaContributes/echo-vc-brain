@@ -45,6 +45,13 @@ def ingest(signal: RawSignal, store: EventStore, index: PersonIndex, review: Rev
     needs_review = False
     if isinstance(resolution, Matched):
         person_id = resolution.person_id
+        # Consolidation: attach this source's handle so the person accrues all their aliases
+        # (and evidence) across sources, and future signals resolve here deterministically.
+        if (signal.watcher_id, signal.actor_handle) not in index.get(person_id).aliases:
+            index.add_alias(person_id, signal.watcher_id, signal.actor_handle)
+            emit(store, entity_type="person", entity_id=person_id, event_type="person.alias_added",
+                 payload={"source": signal.watcher_id, "external_id": signal.actor_handle},
+                 source=signal.watcher_id, occurred_at=signal.occurred_at)
     elif isinstance(resolution, Ambiguous):
         person_id = index.create_person(actor)  # provisional; do not auto-merge
         review.items.append((person_id, resolution.candidates))

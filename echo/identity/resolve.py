@@ -106,11 +106,16 @@ def _surname_geo_key(name: str | None, geo: str | None) -> tuple[str, str] | Non
     return (name.split()[-1].lower(), geo)
 
 
+def _norm_name(s: str | None) -> str:
+    return " ".join((s or "").lower().split())
+
+
 class PersonIndex:
     def __init__(self) -> None:
         self._people: dict[str, Person] = {}
         self._by_handle: dict[str, set[str]] = {}  # handle string -> person ids (blocking)
         self._by_surname_geo: dict[tuple[str, str], set[str]] = {}  # spec's second blocking key
+        self._by_name: dict[str, set[str]] = {}  # normalized full name -> person ids (consolidation)
         self._counter = 0
 
     def get(self, person_id: str) -> Person:
@@ -128,6 +133,9 @@ class PersonIndex:
         key = _surname_geo_key(person.canonical_name, person.geo)
         if key:
             self._by_surname_geo.setdefault(key, set()).add(pid)
+        name_key = _norm_name(person.canonical_name)
+        if name_key:
+            self._by_name.setdefault(name_key, set()).add(pid)
         return pid
 
     def add_alias(self, person_id: str, source: str, handle: str) -> None:
@@ -135,11 +143,14 @@ class PersonIndex:
         self._by_handle.setdefault(handle, set()).add(person_id)
 
     def candidates(self, actor: Actor) -> list[str]:
-        # Blocking on handle string AND (surname, geo) — never scan the full table.
+        # Blocking on handle string, (surname, geo), AND normalized full name.
         ids = set(self._by_handle.get(actor.handle, set()))
         key = _surname_geo_key(actor.name, actor.geo)
         if key:
             ids |= self._by_surname_geo.get(key, set())
+        name_key = _norm_name(actor.name)
+        if name_key:
+            ids |= self._by_name.get(name_key, set())
         return [pid for pid in ids if self._people[pid].merged_into is None]
 
 
@@ -151,11 +162,20 @@ def resolve(
 ) -> Matched | Ambiguous | New:
     cands = index.candidates(actor)
 
-    # Deterministic: an exact (source, handle) alias IS the same account — not a fuzzy call.
+    # Consolidation (one score per human across sources): the same human is matched when they
+    # share an exact handle string on ANY source (e.g. `avaluo` on GitHub + in a cohort) or an
+    # exact multi-token full name. Their evidence then aggregates onto one Person. Single-token
+    # handles are NOT matched by name, so unrelated logins aren't fused. Merges stay reversible.
+    norm = _norm_name(actor.name)
+    multi_token_name = bool(norm and " " in norm)
     for pid in cands:
-        if (actor.source, actor.handle) in index.get(pid).aliases:
+        person = index.get(pid)
+        if any(handle == actor.handle for _, handle in person.aliases):
+            return Matched(pid, 1.0)
+        if multi_token_name and _norm_name(person.canonical_name) == norm:
             return Matched(pid, 1.0)
 
+    # Fuzzy fallback for weaker signals — name+geo alone stays New (no silent false-merge).
     scored: list[tuple[str, float]] = [
         (pid, score_pair(_features(actor, index.get(pid), embedding_cosine, co_occurrence)))
         for pid in cands

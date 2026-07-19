@@ -33,23 +33,28 @@ def test_exact_same_source_handle_is_deterministic_match():
     assert isinstance(res, Matched)
 
 
-def test_lone_cross_source_handle_does_not_auto_merge():
-    """B1 regression: a shared handle on a different platform + name + geo is NOT enough
-    to auto-merge two possibly-different people — it needs the strong corroborating legs."""
+def test_cross_source_same_handle_consolidates():
+    """Consolidation: the same handle on another source is the same human -> one profile,
+    so their evidence aggregates into a single score (user-chosen behavior)."""
     idx = PersonIndex()
-    idx.create_person(Actor(handle="jdoe", source="github", name="Jane Doe", geo="DACH"))
-    res = resolve(Actor(handle="jdoe", source="twitter", name="Jane Doe", geo="DACH"), idx)
-    assert not isinstance(res, Matched)  # New (too weak) — never a silent auto-merge
+    p = idx.create_person(Actor(handle="avaluo", source="github", name="avaluo"))
+    res = resolve(Actor(handle="avaluo", source="cohorts", name="Ava Luo"), idx)
+    assert isinstance(res, Matched) and res.person_id == p
 
 
-def test_review_band_with_full_corroboration():
+def test_exact_full_name_consolidates_across_sources():
     idx = PersonIndex()
-    idx.create_person(Actor(handle="jdoe", source="github", name="Jane Doe", geo="DACH"))
-    res = resolve(
-        Actor(handle="jdoe", source="twitter", name="Jane Doe", geo="DACH"),
-        idx, embedding_cosine=1.0, co_occurrence=1.0,
-    )
-    assert isinstance(res, Ambiguous)  # lands in the review queue, not auto-merged
+    p = idx.create_person(Actor(handle="al123", source="arxiv", name="Ada Lovelace"))
+    res = resolve(Actor(handle="different", source="hackernews", name="Ada Lovelace"), idx)
+    assert isinstance(res, Matched) and res.person_id == p
+
+
+def test_weak_name_geo_match_stays_new():
+    """Safety preserved: different handles + only a single-token name/geo do NOT merge."""
+    idx = PersonIndex()
+    idx.create_person(Actor(handle="alice", source="github", name="alice", geo="DACH"))
+    res = resolve(Actor(handle="bob", source="hackernews", name="bob", geo="DACH"), idx)
+    assert isinstance(res, New)
 
 
 def test_resolve_new_when_nothing_matches():

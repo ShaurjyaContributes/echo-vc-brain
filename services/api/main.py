@@ -213,7 +213,11 @@ def get_person(person_id: str) -> dict:
         "founder_score": score.model_dump(),
         "ventures": ventures_for(_EVENTS, person_id),
         "channels": channels_for(_EVENTS, person_id),
-        "sources": [f"https://github.com/{h}" for src, h in person.aliases if src == "github"],
+        "sources": [
+            url for src, h in person.aliases
+            if (url := {"github": f"https://github.com/{h}",
+                        "hackernews": f"https://news.ycombinator.com/user?id={h}"}.get(src))
+        ],
     }
 
 

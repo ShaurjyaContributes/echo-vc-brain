@@ -50,6 +50,30 @@ def test_second_signal_matches_same_person_score_persists():
     assert project_founder_score(store, r1.person_id, AS_OF).shipping >= first
 
 
+def test_cross_source_evidence_aggregates_into_one_score():
+    """One score per human: a GitHub signal + a same-handle cohort signal land on ONE person,
+    and the combined score is >= either alone (evidence-additive, not averaged)."""
+    from datetime import datetime, timezone
+
+    from echo.core.events import emit
+    from echo.watchers import CohortWatcher
+
+    store, idx, review = _fresh()
+    gh = GitHubWatcher().to_signals(REPO)[0]  # owner "jdoe"
+    r1 = ingest(gh, store, idx, review)
+    solo = project_founder_score(store, r1.person_id, AS_OF).headline
+
+    cohort = CohortWatcher().to_signals(
+        {"program": "YC W25", "member_handle": "jdoe", "member_name": "Jane Doe",
+         "joined_at": "2026-01-05T00:00:00+00:00"}
+    )[0]
+    r2 = ingest(cohort, store, idx, review)
+
+    assert r2.person_id == r1.person_id  # consolidated onto one profile
+    assert "YC W25" in channels_for(store, r1.person_id)
+    assert project_founder_score(store, r1.person_id, AS_OF).headline >= solo  # additive, not averaged
+
+
 def test_cohort_ingest_records_channel():
     store, idx, review = _fresh()
     sig = CohortWatcher().to_signals(
