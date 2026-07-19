@@ -20,9 +20,12 @@ export function ScoreWithInterval({
   }
   const half = Math.round((hi - lo) / 2);
   return (
-    <span style={{ fontVariantNumeric: "tabular-nums" }}>
-      <strong>{Math.round(value)}</strong> ± {half}{" "}
-      <small style={{ color: "#667" }}>({Math.round(confidence * 100)}% confidence)</small>
+    <span className="mono" style={{ display: "inline-flex", alignItems: "baseline", gap: 6 }}>
+      <strong style={{ fontSize: 26, fontWeight: 600 }}>{Math.round(value)}</strong>
+      <span className="muted" style={{ fontSize: 15 }}>± {half}</span>
+      <span className="muted" style={{ fontSize: 12, fontFamily: "var(--font-ui)" }}>
+        {Math.round(confidence * 100)}% confidence
+      </span>
     </span>
   );
 }

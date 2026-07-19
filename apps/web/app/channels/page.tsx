@@ -11,33 +11,45 @@ export default function ChannelsPage() {
     getChannelYield().then((r) => setRows(r.channels)).catch((e) => setError(String(e)));
   }, []);
 
-  if (error) return <p style={{ color: "#b33" }}>{error}</p>;
-  if (!rows) return <p>Loading…</p>;
+  if (error) return <p className="error">{error}</p>;
+  if (!rows) return <p className="muted">Loading…</p>;
 
   return (
     <main>
-      <h1>Channel Yield</h1>
+      <div className="page-head">
+        <h1>Channel Yield</h1>
+        <p>Budget follows outcomes, not volume — channels that fund deals earn spend.</p>
+      </div>
+
       {rows.length === 0 ? (
-        <p style={{ color: "#889" }}>No channels yet — ingest cohort/program signals to populate the sourcing graph.</p>
+        <div className="empty">No channels yet — ingest cohort/program signals to populate the sourcing graph.</div>
       ) : (
-        <table style={{ width: "100%", borderCollapse: "collapse", fontVariantNumeric: "tabular-nums" }}>
-          <thead>
-            <tr style={{ textAlign: "left", color: "#889", fontSize: 13 }}>
-              <th>Channel</th><th>Candidates</th><th>Funded</th><th>Yield</th><th>Suggested budget</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.channel} style={{ borderTop: "1px solid #eee" }}>
-                <td style={{ padding: "6px 0" }}>{r.channel}</td>
-                <td>{r.candidates}</td>
-                <td>{r.funded}</td>
-                <td>{(r.yield * 100).toFixed(0)}%</td>
-                <td>{(r.suggested_budget * 100).toFixed(0)}%</td>
+        <div className="table-wrap rise">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Channel</th>
+                <th className="num">Candidates</th>
+                <th className="num">Funded</th>
+                <th className="num">Yield</th>
+                <th className="num">Suggested Budget</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.channel} style={{ cursor: "default" }}>
+                  <td><strong>{r.channel}</strong></td>
+                  <td className="num">{r.candidates}</td>
+                  <td className="num">{r.funded}</td>
+                  <td className="num">{(r.yield * 100).toFixed(0)}%</td>
+                  <td className="num" style={{ textAlign: "right" }}>
+                    <span className="chip chip-bull"><span className="num">{(r.suggested_budget * 100).toFixed(0)}%</span></span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </main>
   );

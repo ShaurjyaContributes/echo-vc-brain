@@ -11,19 +11,36 @@ export default function CycleTimePage() {
     getCycleTime().then(setM).catch((e) => setError(String(e)));
   }, []);
 
-  if (error) return <p style={{ color: "#b33" }}>{error}</p>;
-  if (!m) return <p>Loading…</p>;
+  if (error) return <p className="error">{error}</p>;
+  if (!m) return <p className="muted">Loading…</p>;
 
   const pct = m.pct_within_sla === null ? "—" : `${Math.round(m.pct_within_sla * 100)}%`;
-  const fmt = (h: number | null) => (h === null ? "—" : `${h.toFixed(2)} h`);
+  const fmt = (h: number | null) => (h === null ? "—" : `${h.toFixed(2)}`);
+
   return (
     <main>
-      <h1>Cycle Time</h1>
-      <div style={{ fontSize: 64, fontVariantNumeric: "tabular-nums", color: "#1f4e79" }}>{pct}</div>
-      <p style={{ color: "#667", marginTop: -8 }}>of decisions within 24h ({m.count} decided)</p>
-      <div style={{ display: "flex", gap: 24, marginTop: 16 }}>
-        <div><div style={{ color: "#889", fontSize: 13 }}>p50 first-signal → decision</div><strong>{fmt(m.p50_hours)}</strong></div>
-        <div><div style={{ color: "#889", fontSize: 13 }}>p90</div><strong>{fmt(m.p90_hours)}</strong></div>
+      <div className="page-head">
+        <h1>Cycle Time</h1>
+        <p>The 24-hour clock — the most falsifiable claim in the product, on screen.</p>
+      </div>
+
+      <div className="card rise" style={{ maxWidth: 420, marginBottom: 20 }}>
+        <div className="kpi-label">Within 24h SLA</div>
+        <div className="stat-big" style={{ margin: "8px 0" }}>{pct}</div>
+        <div className="kpi-sub">of decisions within 24h · <span className="mono">{m.count}</span> decided</div>
+      </div>
+
+      <div className="grid kpi-row" style={{ maxWidth: 640 }}>
+        <div className="kpi rise" style={{ animationDelay: "60ms" }}>
+          <div className="kpi-label">p50 latency</div>
+          <div className="kpi-value">{fmt(m.p50_hours)}<span className="muted" style={{ fontSize: 16 }}> h</span></div>
+          <div className="kpi-sub">first signal → decision</div>
+        </div>
+        <div className="kpi rise" style={{ animationDelay: "120ms" }}>
+          <div className="kpi-label">p90 latency</div>
+          <div className="kpi-value">{fmt(m.p90_hours)}<span className="muted" style={{ fontSize: 16 }}> h</span></div>
+          <div className="kpi-sub">tail decisions</div>
+        </div>
       </div>
     </main>
   );

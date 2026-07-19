@@ -74,6 +74,7 @@ export type Person = {
   founder_score: FounderScore;
   ventures: string[];
   channels: string[];
+  sources: string[];
 };
 
 export async function getPerson(id: string): Promise<Person> {
@@ -119,11 +120,16 @@ export async function getChannelYield(): Promise<{ channels: ChannelRow[] }> {
   return (await fetch(`${API_BASE}/api/channels/yield`, { cache: "no-store" })).json();
 }
 
-export type QueryResult = {
-  constraints: Record<string, unknown>;
-  matches: { person_id: string; name: string; founder_score: number; matched: Record<string, boolean> }[];
-  relaxed_constraints: string[];
+export type QueryMatch = {
+  person_id: string;
+  name: string;
+  founder_score: number;
+  source: string | null; // "github" | "hackernews" | "arxiv"
+  profile_url: string | null;
+  item_url: string | null;
+  item_name: string | null;
 };
+export type QueryResult = { query: string; sources: string[]; live: boolean; count: number; matches: QueryMatch[] };
 export async function runQuery(q: string): Promise<QueryResult> {
   const res = await fetch(`${API_BASE}/api/query`, {
     method: "POST",
@@ -131,5 +137,17 @@ export async function runQuery(q: string): Promise<QueryResult> {
     body: JSON.stringify({ q }),
   });
   if (!res.ok) throw new Error(`query failed: ${res.status}`);
+  return await res.json();
+}
+
+export type PersonRow = { person_id: string; canonical_name: string; founder_score: number };
+export async function listPersons(): Promise<{ people: PersonRow[] }> {
+  return (await fetch(`${API_BASE}/api/persons`, { cache: "no-store" })).json();
+}
+
+export async function createProbe(personId: string): Promise<{ token?: string; error?: string }> {
+  const res = await fetch(`${API_BASE}/api/persons/${personId}/probe`, { method: "POST" });
+  if (res.status === 409) return { error: "Not cold-start — this founder already has enough evidence." };
+  if (!res.ok) throw new Error(`probe failed: ${res.status}`);
   return await res.json();
 }

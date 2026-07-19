@@ -31,7 +31,17 @@ from echo.pipeline.screen import run_screening
 from echo.retrieval.hybrid import search_persons
 from echo.scoring.founder import score_founder
 from echo.scoring.trust import score_trust
-from echo.watchers import ArxivWatcher, CohortWatcher, GitHubWatcher, HackerNewsWatcher
+from echo.watchers import (
+    ArxivWatcher,
+    CohortWatcher,
+    GitHubWatcher,
+    HackerNewsWatcher,
+    arxiv_live,
+    github_live,
+    hn_live,
+)
+
+_LIVE_SOURCES = (github_live, hn_live, arxiv_live)
 
 _STORE: dict[UUID, dict] = {}
 
@@ -50,11 +60,29 @@ _WATCHERS = {
 
 
 def get_client() -> LLMClient:
-    # Runtime: real client, reads ANTHROPIC_API_KEY from env. Overridden in tests.
+    # Live Anthropic when a real key is present; otherwise canned demo responses so the full
+    # experience runs with no key/cost. Overridden in tests.
+    import os
+
+    key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if os.environ.get("ECHO_DEMO") == "1" or not key or "REPLACE" in key:
+        from echo.llm.demo import DemoClient
+
+        return DemoClient()
     return AnthropicClient()
 
 
 app = FastAPI(title="ECHO API", version="0.1.0-m1")
+
+# Local dev: let the Next.js UI (:3000) call the API (:8000).
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 class ApplyBody(BaseModel):
@@ -157,6 +185,20 @@ def ingest_signals(body: IngestBody) -> dict:
     return {"person_ids": person_ids, "review_queue_depth": len(_REVIEW.items)}
 
 
+@app.get("/api/persons")
+def list_persons() -> dict:
+    as_of = datetime.now(timezone.utc)
+    people = []
+    for pid in _INDEX.all_ids():
+        p = _INDEX.get(pid)
+        people.append({
+            "person_id": pid,
+            "canonical_name": p.canonical_name,
+            "founder_score": round(project_founder_score(_EVENTS, pid, as_of).headline, 1),
+        })
+    return {"people": people}
+
+
 @app.get("/api/persons/{person_id}")
 def get_person(person_id: str) -> dict:
     try:
@@ -171,6 +213,7 @@ def get_person(person_id: str) -> dict:
         "founder_score": score.model_dump(),
         "ventures": ventures_for(_EVENTS, person_id),
         "channels": channels_for(_EVENTS, person_id),
+        "sources": [f"https://github.com/{h}" for src, h in person.aliases if src == "github"],
     }
 
 
@@ -240,10 +283,35 @@ class QueryBody(BaseModel):
 
 
 @app.post("/api/query")
-def query(body: QueryBody, client: LLMClient = Depends(get_client)) -> dict:
-    constraints: ConstraintSet = plan_query(body.q, client)
-    result = search_persons(constraints, _EVENTS, _INDEX, datetime.now(timezone.utc))
-    return {"constraints": constraints.model_dump(), **result}
+def query(body: QueryBody) -> dict:
+    """Discover REAL founders live across GitHub, Hacker News, and arXiv for this query,
+    ingest them, and return them ranked by founder score — every row links to the real
+    source (proof, not fabrication)."""
+    discovered: dict[str, dict] = {}  # person_id -> provenance
+    for source in _LIVE_SOURCES:
+        signals, provenance = source.discover(body.q, limit=5)
+        for s in signals:
+            result = ingest(s, _EVENTS, _INDEX, _REVIEW)
+            if result.person_id and result.person_id not in discovered:
+                discovered[result.person_id] = provenance.get(s.actor_handle, {})
+
+    as_of = datetime.now(timezone.utc)
+    matches = []
+    for pid, prov in discovered.items():
+        person = _INDEX.get(pid)
+        matches.append({
+            "person_id": pid,
+            "name": person.canonical_name,
+            "founder_score": round(project_founder_score(_EVENTS, pid, as_of).headline, 1),
+            "source": prov.get("source"),
+            "profile_url": prov.get("profile_url"),
+            "item_url": prov.get("item_url"),
+            "item_name": prov.get("item_name"),
+        })
+    matches.sort(key=lambda m: m["founder_score"], reverse=True)
+    sources_used = sorted({m["source"] for m in matches if m["source"]})
+    return {"query": body.q, "sources": sources_used, "live": bool(matches),
+            "count": len(matches), "matches": matches}
 
 
 @app.get("/api/runs/{run_id}/trace")
@@ -252,3 +320,22 @@ def run_trace(run_id: str) -> dict:
     if steps is None:
         raise HTTPException(status_code=404, detail="unknown run")
     return {"run_id": run_id, "steps": [s.model_dump() for s in steps]}
+
+
+def _seed_demo() -> None:
+    """Seed with REAL founders discovered live across GitHub, Hacker News, and arXiv (no
+    fabricated data). If the network/rate-limit blocks a source, it seeds nothing rather than
+    invent people. Guarded by ECHO_SEED."""
+    for q in ("ai agents", "developer tools", "llm inference"):
+        for source in _LIVE_SOURCES:
+            signals, _ = source.discover(q, limit=3)
+            for sig in signals:
+                ingest(sig, _EVENTS, _INDEX, _REVIEW)
+
+
+@app.on_event("startup")
+def _maybe_seed() -> None:
+    import os
+
+    if os.environ.get("ECHO_SEED") == "1" and not _INDEX.all_ids():
+        _seed_demo()

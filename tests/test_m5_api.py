@@ -33,15 +33,30 @@ def test_cycle_time_and_trace_after_apply():
         app.dependency_overrides.clear()
 
 
-def test_query_endpoint_plans_and_searches():
-    client = TestClient(app)
-    try:
-        app.dependency_overrides[get_client] = lambda: FakeClient([{"geo": "DACH"}])
-        res = client.post("/api/query", json={"q": "founders in DACH"}).json()
-        assert res["constraints"]["geo"] == "DACH"
-        assert "matches" in res and "relaxed_constraints" in res
-    finally:
-        app.dependency_overrides.clear()
+def test_query_endpoint_aggregates_live_sources(monkeypatch):
+    """Query discovers real founders across GitHub + HN + arXiv (monkeypatched — no network)."""
+    from datetime import datetime, timezone
+
+    from echo.core.enums import Tier
+    from echo.watchers import arxiv_live, github_live, hn_live
+    from echo.watchers.base import RawSignal
+
+    def mk(source, handle, stype):
+        sig = RawSignal(watcher_id=source, external_id=f"{source}:{handle}", kind="k",
+                        actor_handle=handle, actor_name=handle, signal_type=stype, tier=Tier.T2,
+                        independence_group=f"{source}:{handle}", occurred_at=datetime(2024, 1, 1, tzinfo=timezone.utc))
+        prov = {handle: {"source": source, "profile_url": f"https://{source}/{handle}",
+                         "item_url": f"https://{source}/{handle}/x", "item_name": "thing"}}
+        return lambda q, limit=5: ([sig], prov)
+
+    monkeypatch.setattr(github_live, "discover", mk("github", "ghdev", "repo_release_cadence"))
+    monkeypatch.setattr(hn_live, "discover", mk("hackernews", "hndev", "launch"))
+    monkeypatch.setattr(arxiv_live, "discover", mk("arxiv", "Ada Lovelace", "paper_first_author"))
+
+    res = TestClient(app).post("/api/query", json={"q": "ai agents"}).json()
+    assert res["live"] is True
+    assert set(res["sources"]) == {"github", "hackernews", "arxiv"}
+    assert len(res["matches"]) == 3
 
 
 def test_channel_yield_endpoint():

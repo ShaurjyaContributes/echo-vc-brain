@@ -17,16 +17,14 @@ export function ScoreComponents({
     ["Trajectory", trajectory],
   ];
   return (
-    <div style={{ display: "grid", gap: 4, maxWidth: 320 }}>
+    <div style={{ display: "grid", gap: 8, maxWidth: 360 }}>
       {rows.map(([label, v]) => (
-        <div key={label} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ width: 78, fontSize: 13 }}>{label}</span>
-          <div style={{ flex: 1, background: "#eee", height: 8, borderRadius: 4 }}>
-            <div style={{ width: `${v}%`, background: "#1f4e79", height: 8, borderRadius: 4 }} />
+        <div key={label} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ width: 78, fontSize: 12.5, color: "var(--text-muted)", fontWeight: 500 }}>{label}</span>
+          <div className="bar-track">
+            <div className="bar-fill" style={{ width: `${Math.max(0, Math.min(100, v))}%` }} />
           </div>
-          <span style={{ width: 28, textAlign: "right", fontSize: 13, fontVariantNumeric: "tabular-nums" }}>
-            {Math.round(v)}
-          </span>
+          <span className="mono" style={{ width: 26, textAlign: "right", fontSize: 13 }}>{Math.round(v)}</span>
         </div>
       ))}
     </div>
