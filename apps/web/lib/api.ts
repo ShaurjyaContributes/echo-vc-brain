@@ -72,6 +72,7 @@ export type Person = {
   person_id: string;
   canonical_name: string;
   founder_score: FounderScore;
+  conviction: number;
   ventures: string[];
   channels: string[];
   sources: string[];
@@ -81,6 +82,44 @@ export async function getPerson(id: string): Promise<Person> {
   const res = await fetch(`${API_BASE}/api/persons/${id}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`fetch failed: ${res.status}`);
   return (await res.json()) as Person;
+}
+
+export type Market = { live: boolean; sector: string; tam_usd_b: number; growth_pct: number; timing: string; competitors: string[]; note: string };
+export type FounderMemo = {
+  founder_score: FounderScore;
+  conviction: number;
+  screening: Screening;
+  decision: Decision;
+  memo: Memo;
+  adversarial: BearCase;
+  market: Market;
+};
+export async function getFounderMemo(id: string): Promise<FounderMemo> {
+  const res = await fetch(`${API_BASE}/api/persons/${id}/memo`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`memo failed: ${res.status}`);
+  return (await res.json()) as FounderMemo;
+}
+
+export type OutreachDraft = { subject: string; body: string; cited_evidence: string };
+export type OutreachSent = { live: boolean; ok: boolean; note?: string; status?: string; to?: string } | null;
+export type OutreachState = { draft: OutreachDraft | null; sent: OutreachSent };
+export async function draftOutreach(id: string): Promise<OutreachState> {
+  const res = await fetch(`${API_BASE}/api/persons/${id}/outreach`, { method: "POST" });
+  if (!res.ok) throw new Error(`outreach failed: ${res.status}`);
+  return (await res.json()) as OutreachState;
+}
+export async function sendOutreach(id: string, to: string, subject: string, body: string): Promise<NonNullable<OutreachSent>> {
+  const res = await fetch(`${API_BASE}/api/persons/${id}/outreach/send`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ to, subject, body }),
+  });
+  if (!res.ok) throw new Error(`send failed: ${res.status}`);
+  return await res.json();
+}
+
+export type AppConfig = { llm_live: boolean; composio_live: boolean; market_live: boolean; github_token: boolean };
+export async function getConfig(): Promise<AppConfig> {
+  return (await fetch(`${API_BASE}/api/config`, { cache: "no-store" })).json();
 }
 
 export type ProbeSpec = {
@@ -140,12 +179,13 @@ export async function runQuery(q: string): Promise<QueryResult> {
   return await res.json();
 }
 
-export type PersonRow = { person_id: string; canonical_name: string; founder_score: number };
+export type PersonRow = { person_id: string; canonical_name: string; founder_score: number; conviction: number };
 export async function listPersons(): Promise<{ people: PersonRow[] }> {
   return (await fetch(`${API_BASE}/api/persons`, { cache: "no-store" })).json();
 }
 
-export async function createProbe(personId: string): Promise<{ token?: string; error?: string }> {
+export type ProbeIssue = { token?: string; kind?: string; prompt?: string; time_box_minutes?: number; error?: string };
+export async function createProbe(personId: string): Promise<ProbeIssue> {
   const res = await fetch(`${API_BASE}/api/persons/${personId}/probe`, { method: "POST" });
   if (res.status === 409) return { error: "Not cold-start — this founder already has enough evidence." };
   if (!res.ok) throw new Error(`probe failed: ${res.status}`);

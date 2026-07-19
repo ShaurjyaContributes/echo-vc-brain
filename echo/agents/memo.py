@@ -39,12 +39,13 @@ ADVERSARY = LLMTask(
 )
 
 
-def compose_memo(dossier: str, client: LLMClient) -> MemoDoc:
+def compose_memo(dossier: str, client: LLMClient, guard: bool = True) -> MemoDoc:
     memo = run_task(MEMO_COMPOSER, client, dossier)
     assert isinstance(memo, MemoDoc)
-    # padding_guard: a section with no evidence is filler — drop it.
-    kept: list[MemoSection] = [s for s in memo.sections if s.evidence_refs]
-    return MemoDoc(sections=kept, gaps=memo.gaps)
+    # padding_guard: a section with no evidence is filler — drop it. Founder-footprint memos
+    # (no deck) are grounded in the dossier itself, so they pass guard=False to keep sections.
+    sections: list[MemoSection] = [s for s in memo.sections if s.evidence_refs] if guard else list(memo.sections)
+    return MemoDoc(sections=sections, gaps=memo.gaps)
 
 
 def adversary(memo_text: str, client: LLMClient) -> BearCase:

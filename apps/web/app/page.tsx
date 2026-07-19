@@ -4,10 +4,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { listPersons, getCycleTime, type PersonRow, type CycleTime } from "@/lib/api";
 
-function ScoreChip({ score }: { score: number }) {
+function ConvictionChip({ score }: { score: number }) {
   const cls = score >= 70 ? "chip-bull" : score >= 45 ? "chip-amber" : "chip-bear";
   return <span className={`chip ${cls}`}><span className="num">{Math.round(score)}</span></span>;
 }
+
+const CONVICTION_HELP =
+  "Conviction = founder score × confidence × momentum. A priority for the queue — it never replaces the three axes.";
 
 export default function Home() {
   const router = useRouter();
@@ -30,7 +33,7 @@ export default function Home() {
         <p>Founder credit-scoring across ventures. The score follows the person, never resets.</p>
       </div>
 
-      <div className="grid kpi-row" style={{ marginBottom: 24 }}>
+      <div className="grid kpi-row" style={{ marginBottom: "var(--gap)" }}>
         <div className="kpi rise" style={{ animationDelay: "0ms" }}>
           <div className="kpi-label">Founders Tracked</div>
           <div className="kpi-value">{people.length}</div>
@@ -53,7 +56,7 @@ export default function Home() {
         </div>
       </div>
 
-      <div className="card-head">
+      <div className="card-head" style={{ marginTop: "var(--gap)" }}>
         <h2>Founders</h2>
         <span className="muted" style={{ fontSize: 13 }}>persistent profiles, across ventures</span>
       </div>
@@ -68,8 +71,15 @@ export default function Home() {
             <thead>
               <tr>
                 <th>Founder</th>
-                <th style={{ width: 120 }}>Founder Score</th>
-                <th style={{ width: 130 }} className="num">Conviction</th>
+                <th className="num" style={{ width: 130 }}>Founder Score</th>
+                <th className="num" style={{ width: 140 }}>
+                  <span title={CONVICTION_HELP} style={{ cursor: "help", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    Conviction
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" />
+                    </svg>
+                  </span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -78,7 +88,7 @@ export default function Home() {
                     onKeyDown={(e) => e.key === "Enter" && router.push(`/person/${p.person_id}`)}>
                   <td><span className="link-strong">{p.canonical_name}</span></td>
                   <td className="num">{Math.round(p.founder_score)}</td>
-                  <td className="num" style={{ textAlign: "right" }}><ScoreChip score={p.founder_score} /></td>
+                  <td className="num"><ConvictionChip score={p.conviction} /></td>
                 </tr>
               ))}
             </tbody>

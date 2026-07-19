@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 
+import os
 import time
 from datetime import datetime, timezone
 
@@ -26,11 +27,15 @@ from echo.memory.ingest import ReviewQueue, ingest
 from echo.memory.projections import channels_for, project_founder_score, ventures_for
 from echo.metrics.channel_yield import channel_yield_board
 from echo.metrics.cycle_time import cycle_time_board
+from echo.agents.outreach import draft_outreach
+from echo.pipeline.founder_memo import generate_founder_memo
 from echo.pipeline.probe import issue_probe, submit_probe
 from echo.pipeline.screen import run_screening
 from echo.retrieval.hybrid import search_persons
+from echo.scoring.conviction import conviction_score
 from echo.scoring.founder import score_founder
 from echo.scoring.trust import score_trust
+from echo.tools.composio_tools import composio_enabled, get_tools
 from echo.watchers import (
     ArxivWatcher,
     CohortWatcher,
@@ -191,11 +196,14 @@ def list_persons() -> dict:
     people = []
     for pid in _INDEX.all_ids():
         p = _INDEX.get(pid)
+        fs = project_founder_score(_EVENTS, pid, as_of)
         people.append({
             "person_id": pid,
             "canonical_name": p.canonical_name,
-            "founder_score": round(project_founder_score(_EVENTS, pid, as_of).headline, 1),
+            "founder_score": round(fs.headline, 1),
+            "conviction": conviction_score(fs),
         })
+    people.sort(key=lambda x: x["conviction"], reverse=True)  # the Conviction Queue
     return {"people": people}
 
 
@@ -211,6 +219,7 @@ def get_person(person_id: str) -> dict:
         "person_id": person_id,
         "canonical_name": person.canonical_name,
         "founder_score": score.model_dump(),
+        "conviction": conviction_score(score),
         "ventures": ventures_for(_EVENTS, person_id),
         "channels": channels_for(_EVENTS, person_id),
         "sources": [
@@ -224,6 +233,74 @@ def get_person(person_id: str) -> dict:
 @app.get("/api/identity/queue")
 def identity_queue() -> dict:
     return {"items": [{"person_id": pid, "candidates": cands} for pid, cands in _REVIEW.items]}
+
+
+_FOUNDER_MEMOS: dict[str, dict] = {}  # person_id -> generated memo (cached; regen is costly)
+_OUTREACH: dict[str, dict] = {}  # person_id -> {draft, sent}
+
+
+@app.get("/api/config")
+def config() -> dict:
+    """Which capabilities are live vs simulated — the UI badges the difference."""
+    key = os.environ.get("ANTHROPIC_API_KEY", "")
+    return {
+        "llm_live": bool(key) and "REPLACE" not in key,
+        "composio_live": composio_enabled(),
+        "market_live": bool(os.environ.get("MARKET_DATA_API_KEY")),
+        "github_token": bool(os.environ.get("GITHUB_TOKEN")),
+    }
+
+
+def _best_artefact(person_id: str, person) -> str:
+    """The specific artefact to cite in outreach/memo — the person's strongest source."""
+    for src, handle in sorted(person.aliases):
+        if src == "github":
+            return f"their GitHub work at github.com/{handle}"
+        if src == "hackernews":
+            return f"their Show HN launch (news.ycombinator.com/user?id={handle})"
+        if src == "arxiv":
+            return f"their first-author arXiv paper"
+    return f"{person.canonical_name}'s public work"
+
+
+@app.get("/api/persons/{person_id}/memo")
+def founder_memo(person_id: str, client: LLMClient = Depends(get_client)) -> dict:
+    """A full investment memo for a FOUNDER (not a deck): reasons over their real footprint."""
+    try:
+        _INDEX.get(person_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="unknown person")
+    if person_id not in _FOUNDER_MEMOS:
+        _FOUNDER_MEMOS[person_id] = generate_founder_memo(
+            _EVENTS, _INDEX, person_id, client, datetime.now(timezone.utc)
+        )
+    return _FOUNDER_MEMOS[person_id]
+
+
+@app.post("/api/persons/{person_id}/outreach")
+def outreach_draft(person_id: str, client: LLMClient = Depends(get_client)) -> dict:
+    try:
+        person = _INDEX.get(person_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="unknown person")
+    draft = draft_outreach(person.canonical_name, _best_artefact(person_id, person), client)
+    _OUTREACH[person_id] = {"draft": draft.model_dump(), "sent": _OUTREACH.get(person_id, {}).get("sent")}
+    return _OUTREACH[person_id]
+
+
+class OutreachSend(BaseModel):
+    to: str
+    subject: str
+    body: str
+
+
+@app.post("/api/persons/{person_id}/outreach/send")
+def outreach_send(person_id: str, body: OutreachSend) -> dict:
+    # Sends via Composio Gmail when COMPOSIO_API_KEY is set; otherwise simulated (flagged).
+    result = get_tools().send_email(body.to, body.subject, body.body)
+    sent = {"live": result.live, "ok": result.ok, **result.data}
+    _OUTREACH.setdefault(person_id, {"draft": None})["sent"] = sent
+    return sent
 
 
 _PROBES: dict[str, Probe] = {}  # token -> Probe

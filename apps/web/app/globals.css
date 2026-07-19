@@ -27,6 +27,8 @@
 
   --radius: 10px;
   --radius-sm: 8px;
+  --gap: 16px;
+  --content-max: 1280px;
   --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
 
@@ -119,7 +121,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .topbar-title { font-weight: 600; font-size: 14px; }
 .topbar-sub { color: var(--text-muted); font-size: 12.5px; }
-.content { padding: 24px 28px 56px; max-width: 1280px; width: 100%; }
+.content { padding: 24px 28px 56px; max-width: var(--content-max); width: 100%; margin: 0 auto; }
 
 /* ---------- Cards / KPIs ---------- */
 .card {
@@ -134,8 +136,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   margin-bottom: 12px;
 }
 
-.grid { display: grid; gap: 16px; }
-.kpi-row { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.grid { display: grid; gap: var(--gap); }
+.kpi-row { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: stretch; }
 
 .kpi {
   background: var(--surface);
@@ -143,7 +145,10 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   padding: 16px;
+  display: flex; flex-direction: column;
+  height: 100%;
 }
+.kpi-sub { margin-top: auto; padding-top: 4px; }
 .kpi-label {
   font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--text-muted); font-weight: 600;
@@ -235,6 +240,12 @@ ul { margin: 0; padding: 0; list-style: none; }
 .chip-neutral { background: #F1F5F9; color: var(--neutral); border-color: var(--border); }
 .chip-amber { background: #FFFBEB; color: var(--accent); border-color: #FDE68A; }
 
+/* subtle "simulated / not live" marker */
+.chip-sim {
+  background: #FFFBEB; color: var(--accent); border-color: #FDE68A;
+  padding: 1px 7px; font-size: 11px; font-weight: 600; text-transform: none;
+}
+
 /* source badges */
 .src-github { background: #F1F5F9; color: #334155; }
 .src-hackernews { background: #FFF3EC; color: #C2410C; }
@@ -264,8 +275,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 .muted { color: var(--text-muted); }
 .error { color: var(--bear); font-size: 13.5px; }
-.stack { display: grid; gap: 16px; }
-.page-head { margin-bottom: 20px; }
+.stack { display: grid; gap: var(--gap); }
+.page-head { margin-bottom: var(--gap); }
 .page-head p { color: var(--text-muted); margin-top: 4px; font-size: 13.5px; }
 
 .bar-track { flex: 1; background: #E2E8F0; height: 7px; border-radius: 4px; overflow: hidden; }
