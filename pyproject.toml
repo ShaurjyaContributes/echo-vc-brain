@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "echo"
 version = "0.1.0"
@@ -9,6 +13,11 @@ dependencies = ["pydantic>=2.6"]
 dev = ["pytest>=8"]
 api = ["fastapi>=0.110", "uvicorn[standard]>=0.27", "anthropic>=0.40", "httpx>=0.27"]
 postgres = ["psycopg[binary]>=3.1"]
+
+# The repo has several top-level dirs (apps/, tests/, infra/…); tell setuptools which are
+# the installable packages so a clean-box build doesn't fail on ambiguous auto-discovery.
+[tool.setuptools.packages.find]
+include = ["echo*", "services*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

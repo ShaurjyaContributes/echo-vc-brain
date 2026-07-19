@@ -8,7 +8,7 @@ services:
     runtime: python
     plan: free
     rootDir: .
-    buildCommand: pip install -e ".[api]"
+    buildCommand: pip install ".[api]"
     startCommand: uvicorn services.api.main:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: PYTHON_VERSION
@@ -29,8 +29,9 @@ services:
     buildCommand: npm install && npm run build
     startCommand: npm run start -- -p $PORT
     envVars:
-      - key: NEXT_PUBLIC_API_BASE   # auto-filled with the API service's host
-        fromService:
-          type: web
-          name: echo-api
-          property: host
+      # Render can't auto-inject a sibling web service's PUBLIC url (fromService gives the
+      # internal name, which the browser can't reach). So after the first deploy, set this in
+      # the echo-web dashboard to the echo-api public URL, e.g. https://echo-api-xxxx.onrender.com,
+      # then Manual Deploy → Clear build cache & deploy. CORS is already open (ECHO_CORS_ORIGINS=*).
+      - key: NEXT_PUBLIC_API_BASE
+        sync: false
