@@ -149,7 +149,8 @@ export async function submitProbe(token: string, artefact: string): Promise<{ gr
   return await res.json();
 }
 
-export type CycleTime = { p50_hours: number | null; p90_hours: number | null; pct_within_sla: number | null; count: number };
+export type CycleDecision = { company: string; hours: number; within_sla: boolean };
+export type CycleTime = { p50_hours: number | null; p90_hours: number | null; pct_within_sla: number | null; count: number; recent?: CycleDecision[] };
 export async function getCycleTime(): Promise<CycleTime> {
   return (await fetch(`${API_BASE}/api/metrics/cycle_time`, { cache: "no-store" })).json();
 }

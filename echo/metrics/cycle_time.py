@@ -37,9 +37,14 @@ def cycle_time_metrics(durations_hours: list[float], sla_hours: float = SLA_HOUR
 
 
 def cycle_time_board(store: EventStore, sla_hours: float = SLA_HOURS) -> dict:
-    durations = [
-        e.payload["duration_ms"] / 3_600_000.0
+    rows = [
+        (e.payload.get("company") or "—", e.payload["duration_ms"] / 3_600_000.0)
         for e in store.all_events()
         if e.event_type == "decision.reached"
     ]
-    return cycle_time_metrics(durations, sla_hours)
+    board = cycle_time_metrics([h for _, h in rows], sla_hours)
+    board["recent"] = [
+        {"company": c, "hours": round(h, 1), "within_sla": h <= sla_hours}
+        for c, h in sorted(rows, key=lambda x: x[1])
+    ]
+    return board

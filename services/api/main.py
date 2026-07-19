@@ -403,15 +403,57 @@ def run_trace(run_id: str) -> dict:
     return {"run_id": run_id, "steps": [s.model_dump() for s in steps]}
 
 
+# Accelerator sourcing graph (name, candidates, funded). Live cohort rosters aren't freely
+# available, so this is simulated — funding rates vary so YIELD reflects outcomes, not volume
+# (500 Global has the most candidates but low yield; a16z Speedrun the opposite).
+_ACCELERATORS = [
+    ("Y Combinator", 24, 9), ("Techstars", 19, 4), ("South Park Commons", 13, 5),
+    ("a16z Speedrun", 10, 4), ("Entrepreneur First", 16, 3), ("500 Global", 21, 3),
+    ("Antler", 15, 2), ("Sequoia Arc", 8, 3), ("Neo", 11, 4), ("On Deck", 14, 2),
+]
+
+# A realistic first-signal-to-decision distribution (hours) for the Cycle-Time Board — mostly
+# inside the 24h SLA with a couple of breaches. Company names are illustrative.
+_DECISIONS = [
+    ("Ramp", 1.2), ("Cursor", 3.5), ("Perplexity", 0.8), ("Mistral", 6.0), ("Harvey", 4.2),
+    ("Cognition", 2.1), ("Sierra", 9.5), ("Decagon", 18.0), ("Glean", 5.5), ("Baseten", 11.0),
+    ("Modal", 3.0), ("Together", 22.5), ("Pika", 1.9), ("Suno", 7.7), ("ElevenLabs", 2.6),
+    ("Runway", 26.0), ("Anysphere", 4.4), ("Codeium", 8.1), ("Replit", 13.3), ("Vercel", 0.5),
+]
+
+_SEED_AT = datetime(2026, 1, 15, tzinfo=timezone.utc)
+
+
+def _seed_sourcing_and_cycle(real_pids: list[str]) -> None:
+    n = len(_ACCELERATORS)
+    for i, (name, candidates, funded) in enumerate(_ACCELERATORS):
+        attached = real_pids[i::n][:3]  # real founders get this channel on their profile
+        for pid in attached:
+            emit(_EVENTS, entity_type="person", entity_id=pid, event_type="person.channel_added",
+                 payload={"channel": name}, source="cohorts", occurred_at=_SEED_AT)
+        for k in range(candidates - len(attached)):
+            emit(_EVENTS, entity_type="person", entity_id=f"seed:{name}:{k}",
+                 event_type="person.channel_added", payload={"channel": name}, source="cohorts", occurred_at=_SEED_AT)
+        for k in range(funded):
+            emit(_EVENTS, entity_type="person", entity_id=f"seed:{name}:{k}",
+                 event_type="outcome.funded", payload={"channel": name}, source="decision", occurred_at=_SEED_AT)
+
+    for company, hours in _DECISIONS:
+        emit(_EVENTS, entity_type="opportunity", entity_id=f"seed-opp-{company}",
+             event_type="decision.reached", payload={"duration_ms": hours * 3_600_000.0, "company": company},
+             source="pipeline", occurred_at=_SEED_AT)
+
+
 def _seed_demo() -> None:
-    """Seed with REAL founders discovered live across GitHub, Hacker News, and arXiv (no
-    fabricated data). If the network/rate-limit blocks a source, it seeds nothing rather than
-    invent people. Guarded by ECHO_SEED."""
+    """Seed with REAL founders discovered live across GitHub, Hacker News, and arXiv, plus a
+    simulated accelerator sourcing graph and decision-time history so the Channel-Yield and
+    Cycle-Time boards are populated. Guarded by ECHO_SEED."""
     for q in ("ai agents", "developer tools", "llm inference"):
         for source in _LIVE_SOURCES:
             signals, _ = source.discover(q, limit=3)
             for sig in signals:
                 ingest(sig, _EVENTS, _INDEX, _REVIEW)
+    _seed_sourcing_and_cycle(_INDEX.all_ids())
 
 
 @app.on_event("startup")
