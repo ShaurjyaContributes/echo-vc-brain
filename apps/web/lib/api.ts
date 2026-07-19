@@ -1,6 +1,8 @@
 // Single place the frontend talks to the API. Real client generation (openapi-typescript)
 // replaces these hand types once the OpenAPI schema is wired.
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+// Accept a bare host (e.g. from Render service-linking) as well as a full URL.
+const RAW_API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+const API_BASE = /^https?:\/\//.test(RAW_API_BASE) ? RAW_API_BASE : `https://${RAW_API_BASE}`;
 
 export type Claim = {
   text: string;
@@ -22,6 +24,8 @@ export type FounderScore = {
   confidence: number;
 };
 
+export type EvidenceRef = { evidence_id: string; tier: string; locator: unknown };
+export type Driver = { text: string; evidence_refs: EvidenceRef[] };
 export type Axis = {
   axis: string;
   score: number | null;
@@ -29,6 +33,8 @@ export type Axis = {
   verdict: string | null;
   confidence: number;
   trend: string;
+  drivers?: Driver[];
+  risks?: Driver[];
 };
 
 export type Screening = { founder: Axis; market: Axis; idea_vs_market: Axis };

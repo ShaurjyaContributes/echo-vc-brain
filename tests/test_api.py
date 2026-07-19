@@ -71,3 +71,15 @@ def test_full_pipeline_dossier():
 def test_unknown_opportunity_404():
     r = TestClient(app).get("/api/opportunities/00000000-0000-0000-0000-000000000000")
     assert r.status_code == 404
+
+
+def test_name_query_matches():
+    from services.api.main import _name_query_matches as m
+    # exact + case/whitespace-insensitive: a name search finds the named person
+    assert m("Shaurjya Mandal", "Shaurjya Mandal")
+    assert m("shaurjya  mandal", "Shaurjya Mandal")
+    assert m("Shaurjya", "Shaurjya Mandal")            # partial name still a name hit
+    # does NOT match unrelated people a topic search would drag in
+    assert not m("Shaurjya Mandal", "Jane Doe")
+    assert not m("ai agents", "Shaurjya Mandal")       # topic query → no name hit → passes through
+    assert not m("", "Shaurjya Mandal")

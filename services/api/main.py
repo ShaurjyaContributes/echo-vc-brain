@@ -79,12 +79,18 @@ def get_client() -> LLMClient:
 
 app = FastAPI(title="ECHO API", version="0.1.0-m1")
 
-# Local dev: let the Next.js UI (:3000) call the API (:8000).
+# Let the Next.js UI call the API. Local dev defaults to :3000; in production set
+# ECHO_CORS_ORIGINS to the deployed frontend URL(s), comma-separated, or "*" for a demo.
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+
+_cors = os.environ.get("ECHO_CORS_ORIGINS", "").strip()
+_origins = [o.strip() for o in _cors.split(",") if o.strip()] or [
+    "http://localhost:3000", "http://127.0.0.1:3000",
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -363,6 +369,15 @@ class QueryBody(BaseModel):
     q: str
 
 
+def _name_query_matches(q: str, name: str) -> bool:
+    """True when the query reads as (part of) this person's name — normalised, case-
+    insensitive, whitespace-collapsed. Lets a name search return the named person instead
+    of everyone whose repo/paper/story merely mentions the words."""
+    nq = " ".join(q.lower().split())
+    nn = " ".join(name.lower().split())
+    return bool(nq) and nq in nn
+
+
 @app.post("/api/query")
 def query(body: QueryBody) -> dict:
     """Discover REAL founders live across GitHub, Hacker News, and arXiv for this query,
@@ -390,6 +405,13 @@ def query(body: QueryBody) -> dict:
             "item_name": prov.get("item_name"),
         })
     matches.sort(key=lambda m: m["founder_score"], reverse=True)
+
+    # If the query matches anyone's actual name, it's a name lookup — return only those
+    # people, not everyone a topic search dragged in. Topic queries match no name and pass through.
+    name_hits = [m for m in matches if _name_query_matches(body.q, m["name"])]
+    if name_hits:
+        matches = name_hits
+
     sources_used = sorted({m["source"] for m in matches if m["source"]})
     return {"query": body.q, "sources": sources_used, "live": bool(matches),
             "count": len(matches), "matches": matches}

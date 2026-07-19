@@ -3,6 +3,41 @@
 import { useEffect, useState } from "react";
 import { getCycleTime, type CycleTime } from "@/lib/api";
 
+// Distribution of decision latency, bucketed, with the 24h SLA line drawn in. Shows the
+// shape a p50/p90 pair hides — is the tail one outlier or a fat cluster?
+const BUCKETS: [string, number, number][] = [
+  ["0–2h", 0, 2], ["2–4h", 2, 4], ["4–8h", 4, 8], ["8–12h", 8, 12], ["12–24h", 12, 24], ["24h+", 24, Infinity],
+];
+function CycleHistogram({ recent }: { recent: { hours: number; within_sla: boolean }[] }) {
+  const counts = BUCKETS.map(([, lo, hi]) => recent.filter((r) => r.hours >= lo && r.hours < hi).length);
+  const max = Math.max(1, ...counts);
+  return (
+    <div className="card">
+      <div className="card-head"><h3>Decision-time distribution</h3><span className="muted" style={{ fontSize: 12 }}>SLA = 24h</span></div>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 12, height: 150, padding: "0 4px" }}>
+        {BUCKETS.map(([label, lo], i) => {
+          const breach = lo >= 24;
+          return (
+            <div key={label} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }}>
+              <span className="mono" style={{ fontSize: 12 }}>{counts[i] || ""}</span>
+              <div
+                style={{
+                  width: "100%", maxWidth: 54,
+                  height: `${(counts[i] / max) * 110}px`,
+                  minHeight: counts[i] ? 4 : 0,
+                  background: breach ? "var(--bear)" : "var(--primary)",
+                  borderRadius: "4px 4px 0 0", transition: "height 250ms ease",
+                }}
+              />
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{label}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // The most falsifiable claim in the product — put the number on screen (spec §7).
 export default function CycleTimePage() {
   const [m, setM] = useState<CycleTime | null>(null);
@@ -48,6 +83,8 @@ export default function CycleTimePage() {
           <span className="kpi-sub">target ceiling</span>
         </div>
       </div>
+
+      {recent.length > 0 && <CycleHistogram recent={recent} />}
 
       <div className="card">
         <div className="card-head"><h3>Recent decisions</h3><span className="chip chip-neutral"><span className="num">{recent.length}</span></span></div>

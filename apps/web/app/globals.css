@@ -137,7 +137,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 
 .grid { display: grid; gap: var(--gap); }
-.kpi-row { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: stretch; }
+.kpi-row { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: stretch; }
 
 .kpi {
   background: var(--surface);
@@ -240,12 +240,6 @@ ul { margin: 0; padding: 0; list-style: none; }
 .chip-neutral { background: #F1F5F9; color: var(--neutral); border-color: var(--border); }
 .chip-amber { background: #FFFBEB; color: var(--accent); border-color: #FDE68A; }
 
-/* subtle "simulated / not live" marker */
-.chip-sim {
-  background: #FFFBEB; color: var(--accent); border-color: #FDE68A;
-  padding: 1px 7px; font-size: 11px; font-weight: 600; text-transform: none;
-}
-
 /* source badges */
 .src-github { background: #F1F5F9; color: #334155; }
 .src-hackernews { background: #FFF3EC; color: #C2410C; }
@@ -281,6 +275,13 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 .bar-track { flex: 1; background: #E2E8F0; height: 7px; border-radius: 4px; overflow: hidden; }
 .bar-fill { background: var(--primary); height: 100%; border-radius: 4px; transition: width 250ms ease; }
+
+/* Evidence-tier badge (T0 unverified → T3 gold), rendered next to each driver/risk. */
+.tier-chip {
+  display: inline-block; vertical-align: 1px; margin-left: 4px;
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; line-height: 1;
+  color: #fff; padding: 2px 4px; border-radius: 4px; letter-spacing: 0.02em;
+}
 
 .link-strong { color: var(--primary); font-weight: 600; }
 .link-strong:hover { color: var(--primary-hover); }

@@ -2,16 +2,14 @@
 
 import { use, useEffect, useState } from "react";
 import {
-  createProbe, getPerson, getFounderMemo, draftOutreach, sendOutreach, getConfig,
-  type Person, type ProbeIssue, type FounderMemo, type OutreachDraft, type OutreachSent, type AppConfig,
+  createProbe, getPerson, getFounderMemo, draftOutreach, sendOutreach,
+  type Person, type ProbeIssue, type FounderMemo, type OutreachDraft, type OutreachSent,
 } from "@/lib/api";
 import { ScoreWithInterval } from "@/components/ScoreWithInterval";
 import { ScoreComponents } from "@/components/ScoreComponents";
 import { AxisTriple } from "@/components/AxisTriple";
-
-function SimChip({ label = "simulated" }: { label?: string }) {
-  return <span className="chip chip-sim">{label}</span>;
-}
+import { Swot } from "@/components/Swot";
+import { MarketViz } from "@/components/MarketViz";
 
 function decisionTone(action: string): string {
   const a = action.toLowerCase();
@@ -24,7 +22,6 @@ export default function PersonPage({ params }: { params: Promise<{ id: string }>
   const { id } = use(params);
   const [person, setPerson] = useState<Person | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [config, setConfig] = useState<AppConfig | null>(null);
 
   // probe
   const [probe, setProbe] = useState<ProbeIssue | null>(null);
@@ -48,7 +45,6 @@ export default function PersonPage({ params }: { params: Promise<{ id: string }>
 
   useEffect(() => {
     getPerson(id).then(setPerson).catch((e) => setError(String(e)));
-    getConfig().then(setConfig).catch(() => {});
   }, [id]);
 
   async function runProbe() {
@@ -114,8 +110,6 @@ export default function PersonPage({ params }: { params: Promise<{ id: string }>
   if (!person) return <p className="muted">Loading profile…</p>;
 
   const fs = person.founder_score;
-  const marketLive = config?.market_live ?? true;
-  const composioLive = config?.composio_live ?? true;
 
   return (
     <main className="stack">
@@ -218,6 +212,8 @@ export default function PersonPage({ params }: { params: Promise<{ id: string }>
 
             <AxisTriple founder={memo.screening.founder} market={memo.screening.market} idea={memo.screening.idea_vs_market} />
 
+            <Swot screening={memo.screening} market={memo.market} adversarial={memo.adversarial} />
+
             {memo.memo.gaps.length > 0 && (
               <div className="banner banner-warn" style={{ alignItems: "flex-start" }}>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginTop: 2 }}>
@@ -243,7 +239,8 @@ export default function PersonPage({ params }: { params: Promise<{ id: string }>
               </ul>
             ) : (
               <div style={{ display: "grid", gap: 14 }}>
-                {memo.memo.sections.map((s, i) => (
+                {/* SWOT now renders as the structured quadrant above — drop the prose duplicate. */}
+                {memo.memo.sections.filter((s) => s.title.trim().toUpperCase() !== "SWOT").map((s, i) => (
                   <div key={i} style={{ paddingLeft: 12, borderLeft: "3px solid var(--secondary)" }}>
                     <strong>{s.title}</strong>
                     <p style={{ marginTop: 3, color: "var(--text)" }}>{s.body}</p>
@@ -252,15 +249,7 @@ export default function PersonPage({ params }: { params: Promise<{ id: string }>
               </div>
             )}
 
-            <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 13.5 }}>
-              <strong>Market</strong>
-              {!marketLive && <SimChip />}
-              <span className="muted">
-                {memo.market.sector} · TAM <span className="num">${memo.market.tam_usd_b}B</span> · growth{" "}
-                <span className="num">{memo.market.growth_pct}%</span> · {memo.market.timing}
-                {memo.market.competitors.length > 0 && <> · competitors: {memo.market.competitors.join(", ")}</>}
-              </span>
-            </div>
+            <MarketViz market={memo.market} />
           </div>
         )}
       </div>
@@ -294,13 +283,6 @@ export default function PersonPage({ params }: { params: Promise<{ id: string }>
               Cited artefact: {draft.cited_evidence}
             </div>
 
-            {!composioLive && (
-              <div className="banner banner-warn" style={{ fontSize: 13 }}>
-                <SimChip />
-                simulated send — set COMPOSIO_API_KEY for real Gmail/LinkedIn
-              </div>
-            )}
-
             <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <button className="btn btn-primary" onClick={send} disabled={sending || !to}>
                 {sending ? "Sending…" : "Send"}
@@ -310,7 +292,6 @@ export default function PersonPage({ params }: { params: Promise<{ id: string }>
                   {sent.status ?? sent.note ?? (sent.ok ? "sent" : "failed")}
                 </span>
               )}
-              {sent && !sent.live && <SimChip />}
             </div>
           </div>
         )}
