@@ -32,6 +32,12 @@ def test_provenance_carries_real_urls():
     assert "bigco" not in provenance
 
 
+def test_real_name_used_when_provided():
+    signals, _ = repos_to_signals(ITEMS, {"jane": "Jane McReal"})
+    assert signals[0].actor_name == "Jane McReal"  # exact founder name
+    assert signals[0].actor_handle == "jane"  # handle stays the login (identity key)
+
+
 def test_missing_fields_are_skipped_not_invented():
     signals, _ = repos_to_signals([{"owner": {"login": "x", "type": "User"}}])  # no id
     assert signals == []
